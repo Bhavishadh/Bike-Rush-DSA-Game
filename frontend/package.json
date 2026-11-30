@@ -1,0 +1,12 @@
+{
+  "name": "bike-rush-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BIKE RUSH 3D Motorcycle Racing Game Frontend (Three.js + HTML5 + CSS3 + ES Modules)",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  }
+}

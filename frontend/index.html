@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BIKE RUSH — 3D Motorcycle Highway Racing</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/node_modules/three/build/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Dynamic screen overlays for speed & collision feedback -->
+  <div id="fx-nitro" class="fx-overlay fx-nitro hidden"></div>
+  <div id="fx-damage" class="fx-overlay fx-damage hidden"></div>
+
+  <!-- Top Connection Status Pill (Visible on Menus) -->
+  <div id="dsa-status-pill" class="dsa-pill">
+    <span class="dot"></span>
+    <span id="dsa-status-text">Checking Java DSA Server...</span>
+  </div>
+
+  <!-- HOME SCREEN -->
+  <section id="screen-home" class="screen screen-active">
+    <div class="home-layout">
+      <div class="home-brand">
+        <div class="eyebrow">HIGHWAY SUPERBIKE SIMULATOR • THREE.JS + JAVA DSA</div>
+        <h1 class="title">BIKE <span>RUSH</span></h1>
+        <p class="subtitle">
+          Carve through 4-lane highway traffic at 330+ km/h, chain near-miss nitro combos,
+          and outrun rival superbikes powered by live Java DSA telemetry.
+        </p>
+
+        <div class="home-actions">
+          <button id="btn-play" class="btn btn-primary btn-lg">
+            <span>PLAY RACE</span>
+            <small>Select Bike, Route &amp; Difficulty</small>
+          </button>
+          <div class="home-grid-btns">
+            <button id="btn-leaderboard" class="btn btn-glass">Leaderboard &amp; History</button>
+            <button id="btn-instructions" class="btn btn-glass">Instructions</button>
+            <button id="btn-settings" class="btn btn-glass">Settings</button>
+            <button id="btn-exit" class="btn btn-danger-outline">Exit</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="home-card-preview">
+        <div class="card-badge">ACTIVE GARAGE BIKE</div>
+        <h2 id="home-bike-name">Apex R1000</h2>
+        <p id="home-bike-cat" class="muted">Superbike</p>
+        <div id="home-bike-stats" class="mini-stats"></div>
+        <div class="career-strip">
+          <div><span class="muted">RIDER</span><strong id="home-rider-name">Rider One</strong></div>
+          <div><span class="muted">BEST SCORE</span><strong id="home-best-score">0</strong></div>
+          <div><span class="muted">RACES</span><strong id="home-races-count">0</strong></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RACE SETUP (GARAGE + DIFFICULTY + JAVA GRAPH ROUTE PLANNER) -->
+  <section id="screen-setup" class="screen hidden">
+    <div class="panel setup-panel">
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">PRE-RACE PADDOCK</span>
+          <h2>Configure Machine &amp; Highway Route</h2>
+        </div>
+        <button id="btn-setup-back" class="btn btn-glass btn-sm">Back to Home</button>
+      </div>
+
+      <div class="setup-grid">
+        <!-- Column 1: Bike Selector -->
+        <div class="setup-col">
+          <h3>1. Select Superbike <span class="dsa-tag">HashMap</span></h3>
+          <div id="bike-list" class="bike-list"></div>
+        </div>
+
+        <!-- Column 2: Difficulty & Track Graph Navigation -->
+        <div class="setup-col">
+          <h3>2. Difficulty Tier</h3>
+          <div id="difficulty-list" class="difficulty-list"></div>
+
+          <h3 class="mt-md">3. Route Navigation <span class="dsa-tag">Graph: Dijkstra / BFS</span></h3>
+          <div class="route-toolbar">
+            <button class="btn btn-chip active" data-path-mode="fastest">Dijkstra Fastest</button>
+            <button class="btn btn-chip" data-path-mode="shortest">Dijkstra Shortest</button>
+            <button class="btn btn-chip" data-path-mode="bfs">BFS Fewest Sectors</button>
+          </div>
+          <div class="graph-box">
+            <svg id="track-graph-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+          <div id="route-summary" class="route-summary">Loading highway network...</div>
+        </div>
+      </div>
+
+      <div class="panel-footer">
+        <div class="controls-hint">Controls: <strong>W / ↑</strong> Throttle • <strong>S / ↓</strong> Brake • <strong>A D / ← →</strong> Steer • <strong>Shift / Space</strong> Nitro</div>
+        <button id="btn-launch-race" class="btn btn-primary btn-lg">LAUNCH RACE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- IN-RACE HUD -->
+  <section id="screen-hud" class="screen hud-layer hidden">
+    <div class="hud-top">
+      <div class="hud-card hud-rank-card">
+        <div class="rank-big">
+          <span id="hud-pos">1</span><small id="hud-pos-suffix">st</small>
+          <span class="rank-total">/ 4</span>
+        </div>
+        <div class="hud-score-block">
+          <span class="hud-label">SCORE</span>
+          <strong id="hud-score">0</strong>
+        </div>
+        <div class="hud-score-block">
+          <span class="hud-label">NEAR MISS</span>
+          <strong id="hud-nearmiss">0</strong>
+        </div>
+      </div>
+
+      <div class="hud-card hud-progress-card">
+        <div class="progress-meta">
+          <span id="hud-route-label">Sunset Express</span>
+          <strong id="hud-distance">0.00 / 4.50 km</strong>
+        </div>
+        <div class="progress-track">
+          <div id="hud-progress-fill" class="progress-fill"></div>
+        </div>
+        <div class="progress-sub">
+          <span id="hud-time">00:00.0</span>
+          <span id="hud-difficulty-badge" class="badge">PRO</span>
+        </div>
+      </div>
+
+      <div class="hud-card hud-health-card">
+        <div class="integrity-row">
+          <span class="hud-label">BIKE INTEGRITY</span>
+          <strong id="hud-integrity-text">100%</strong>
+        </div>
+        <div class="integrity-bar">
+          <div id="hud-integrity-fill" class="integrity-fill"></div>
+        </div>
+        <div class="hud-quick-btns">
+          <button id="btn-hud-camera" class="btn-icon" title="Switch Camera (C)">CAM</button>
+          <button id="btn-hud-mute" class="btn-icon" title="Mute Audio (M)">SFX</button>
+          <button id="btn-hud-pause" class="btn-icon" title="Pause (P)">PAUSE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Standings & Recent Stack Feed -->
+    <div class="hud-mid-left">
+      <div class="mini-standings" id="hud-standings"></div>
+      <div class="stack-feed" id="hud-action-feed"></div>
+    </div>
+
+    <!-- Center Popups & Countdown -->
+    <div id="hud-countdown" class="countdown-overlay hidden">3</div>
+    <div id="hud-popup" class="hud-popup hidden"></div>
+
+    <!-- Bottom Speedometer + Nitro Gauge -->
+    <div class="hud-bottom">
+      <div class="touch-controls">
+        <div class="touch-pad">
+          <button class="touch-btn" data-touch="left">◀</button>
+          <button class="touch-btn" data-touch="right">▶</button>
+        </div>
+        <div class="touch-pad">
+          <button class="touch-btn touch-nitro" data-touch="nitro">NITRO</button>
+          <button class="touch-btn" data-touch="brake">BRK</button>
+          <button class="touch-btn touch-gas" data-touch="throttle">GAS</button>
+        </div>
+      </div>
+
+      <div class="speedo-cluster">
+        <div class="nitro-box">
+          <div class="nitro-header">
+            <span>NITRO BOOST</span>
+            <strong id="hud-nitro-pct">100%</strong>
+          </div>
+          <div class="nitro-bar">
+            <div id="hud-nitro-fill" class="nitro-fill"></div>
+          </div>
+          <div class="gear-row">
+            <span>GEAR <strong id="hud-gear">1</strong></span>
+            <span>TOP <strong id="hud-topspeed">0</strong></span>
+          </div>
+        </div>
+
+        <div class="speedo-dial">
+          <svg viewBox="0 0 140 140" class="speedo-svg">
+            <circle cx="70" cy="70" r="56" class="dial-bg" />
+            <circle cx="70" cy="70" r="56" class="dial-arc" id="hud-speed-arc" />
+          </svg>
+          <div class="speedo-readout">
+            <strong id="hud-speed">0</strong>
+            <span id="hud-speed-unit">KM/H</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LEADERBOARD & RACE HISTORY MODAL -->
+  <section id="modal-leaderboard" class="modal hidden">
+    <div class="panel modal-panel modal-wide">
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">JAVA DSA TELEMETRY &amp; RANKINGS</span>
+          <h2>Leaderboard &amp; Race History</h2>
+        </div>
+        <button class="btn btn-glass btn-sm" data-close-modal="modal-leaderboard">Close</button>
+      </div>
+
+      <div class="tabs-bar">
+        <button class="tab-btn active" data-lb-tab="leaderboard">Leaderboard (Sorting)</button>
+        <button class="tab-btn" data-lb-tab="history">Race History (ArrayList)</button>
+        <button class="tab-btn" data-lb-tab="telemetry">Live Stack &amp; Queue</button>
+      </div>
+
+      <div id="tab-leaderboard" class="tab-content active">
+        <div class="filter-bar">
+          <label>Sort By:
+            <select id="lb-sort-by">
+              <option value="score">Highest Score</option>
+              <option value="speed">Top Speed (KM/H)</option>
+              <option value="time">Fastest Time</option>
+            </select>
+          </label>
+          <label>Java Algorithm:
+            <select id="lb-sort-algo">
+              <option value="mergesort">Merge Sort (O(n log n))</option>
+              <option value="quicksort">Quick Sort (O(n log n))</option>
+            </select>
+          </label>
+          <span id="lb-source-badge" class="dsa-tag">MergeSort</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>#</th><th>Rider</th><th>Bike</th><th>Difficulty</th><th>Score</th><th>Top Speed</th><th>Time</th></tr>
+            </thead>
+            <tbody id="lb-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-history" class="tab-content hidden">
+        <div class="filter-bar">
+          <span id="history-meta" class="muted">0 races • 0 km total</span>
+          <span id="history-source-badge" class="dsa-tag">ArrayList</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Rider</th><th>Bike</th><th>Route</th><th>Status</th><th>Pos</th><th>Score</th><th>Dist</th></tr>
+            </thead>
+            <tbody id="history-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-telemetry" class="tab-content hidden">
+        <div class="telemetry-grid">
+          <div class="telemetry-box">
+            <h4>Recent Action Stack <span class="dsa-tag">LIFO Stack</span></h4>
+            <ul id="telemetry-stack-list" class="telemetry-list"></ul>
+          </div>
+          <div class="telemetry-box">
+            <h4>Race Event Queue <span class="dsa-tag">FIFO Queue</span></h4>
+            <ul id="telemetry-queue-list" class="telemetry-list"></ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INSTRUCTIONS MODAL -->
+  <section id="modal-instructions" class="modal hidden">
+    <div class="panel modal-panel">
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">RIDER BRIEFING</span>
+          <h2>Controls &amp; Racing Guide</h2>
+        </div>
+        <button class="btn btn-glass btn-sm" data-close-modal="modal-instructions">Close</button>
+      </div>
+      <div class="instructions-grid">
+        <div class="inst-card">
+          <h4>Keyboard Controls</h4>
+          <ul>
+            <li><strong>W / ↑</strong> — Accelerate</li>
+            <li><strong>S / ↓</strong> — Brake &amp; Slow Down</li>
+            <li><strong>A D / ← →</strong> — Steer &amp; Lean Bike</li>
+            <li><strong>Shift / Space</strong> — Activate Nitro Boost</li>
+            <li><strong>C</strong> — Cycle Camera Angle</li>
+            <li><strong>P / Esc</strong> — Pause or Resume</li>
+            <li><strong>M</strong> — Mute / Unmute Audio</li>
+          </ul>
+        </div>
+        <div class="inst-card">
+          <h4>Scoring &amp; Survival</h4>
+          <ul>
+            <li><strong>Near Miss (+250):</strong> Pass traffic closely above 120 km/h to earn score &amp; +18% Nitro.</li>
+            <li><strong>Overtake (+500):</strong> Pass CPU rivals to climb standings.</li>
+            <li><strong>Integrity:</strong> Scraping barriers or hitting traffic drains bike integrity; 0% causes a crash.</li>
+            <li><strong>Java DSA Engine:</strong> Tracks history (ArrayList), events (Queue), maneuvers (Stack), live ranks (PriorityQueue), profiles/bikes (HashMap), sorting (Merge/QuickSort), and routes (Graph Dijkstra/BFS/DFS).</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS MODAL -->
+  <section id="modal-settings" class="modal hidden">
+    <div class="panel modal-panel">
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">SYSTEM PREFERENCES</span>
+          <h2>Game &amp; Java DSA Settings</h2>
+        </div>
+        <button class="btn btn-glass btn-sm" data-close-modal="modal-settings">Close</button>
+      </div>
+      <form id="settings-form" class="settings-form">
+        <label>Rider Name
+          <input type="text" id="set-player-name" maxlength="24" required />
+        </label>
+        <label>Master Audio Volume (<span id="set-vol-val">70%</span>)
+          <input type="range" id="set-volume" min="0" max="100" value="70" />
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="set-engine-audio" checked />
+          Enable Engine Synthesizer &amp; SFX
+        </label>
+        <label>Graphics Quality
+          <select id="set-quality">
+            <option value="high">High (Shadows + Full DPR)</option>
+            <option value="medium">Medium (Balanced)</option>
+            <option value="low">Low (Max FPS)</option>
+          </select>
+        </label>
+        <label>Default Camera View
+          <select id="set-camera">
+            <option value="chase">Dynamic Third-Person Chase</option>
+            <option value="high">High Tactical Chase</option>
+            <option value="low">Low Fairing Cam</option>
+          </select>
+        </label>
+        <label>Speedometer Unit
+          <select id="set-unit">
+            <option value="kmh">KM/H</option>
+            <option value="mph">MPH</option>
+          </select>
+        </label>
+        <label>Steering Sensitivity (<span id="set-sens-val">1.0x</span>)
+          <input type="range" id="set-sens" min="0.6" max="1.6" step="0.1" value="1.0" />
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="set-java-sync" checked />
+          Sync with Java DSA Server (http://localhost:8080/api)
+        </label>
+        <div class="settings-actions">
+          <button type="submit" class="btn btn-primary">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- PAUSE MODAL -->
+  <section id="modal-pause" class="modal hidden">
+    <div class="panel modal-panel modal-compact">
+      <span class="eyebrow">RACE PAUSED</span>
+      <h2>Pit Stop</h2>
+      <div class="stack-btns">
+        <button id="btn-pause-resume" class="btn btn-primary">Resume Race</button>
+        <button id="btn-pause-restart" class="btn btn-glass">Restart Race</button>
+        <button id="btn-pause-settings" class="btn btn-glass">Settings</button>
+        <button id="btn-pause-home" class="btn btn-danger-outline">Exit to Home</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RACE RESULTS / GAME OVER MODAL -->
+  <section id="modal-results" class="modal hidden">
+    <div class="panel modal-panel modal-compact">
+      <span id="res-eyebrow" class="eyebrow">CHECKERED FLAG</span>
+      <h2 id="res-title">1ST PLACE FINISH!</h2>
+      <p id="res-subtitle" class="muted">Race record saved to Java ArrayList &amp; Leaderboard.</p>
+      <div class="results-grid">
+        <div><span>POSITION</span><strong id="res-pos">1 / 4</strong></div>
+        <div><span>FINAL SCORE</span><strong id="res-score">0</strong></div>
+        <div><span>TOP SPEED</span><strong id="res-speed">0 km/h</strong></div>
+        <div><span>DISTANCE</span><strong id="res-dist">0.00 km</strong></div>
+        <div><span>TIME</span><strong id="res-time">0.0s</strong></div>
+        <div><span>NEAR MISSES</span><strong id="res-nearmiss">0</strong></div>
+      </div>
+      <div class="stack-btns mt-md">
+        <button id="btn-res-restart" class="btn btn-primary">Race Again</button>
+        <button id="btn-res-leaderboard" class="btn btn-glass">View Leaderboard</button>
+        <button id="btn-res-home" class="btn btn-glass">Back to Home</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- EXIT CONFIRMATION MODAL -->
+  <section id="modal-exit" class="modal hidden">
+    <div class="panel modal-panel modal-compact">
+      <span class="eyebrow">SESSION CONTROL</span>
+      <h2>Exit BIKE RUSH?</h2>
+      <p id="exit-msg" class="muted">Your race history and settings are preserved in memory/localStorage.</p>
+      <div class="stack-btns mt-md" id="exit-confirm-btns">
+        <button id="btn-exit-confirm" class="btn btn-danger-outline">Confirm Exit</button>
+        <button id="btn-exit-cancel" class="btn btn-primary">Stay in Game</button>
+      </div>
+      <div class="stack-btns mt-md hidden" id="exit-done-btns">
+        <button id="btn-exit-relaunch" class="btn btn-primary">Relaunch BIKE RUSH</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
